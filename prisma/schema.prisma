@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  clerkId       String    @unique
+  email         String    @unique
+  firstName     String?
+  lastName      String?
+  imageUrl      String?
+  role          Role      @default(STUDENT)
+  points        Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  coursesTeaching Course[]      @relation("TeacherCourses")
+  enrollments     Enrollment[]
+  submissions     Submission[]
+  quizResults     QuizResult[]
+  attendances     Attendance[]
+  payments        Payment[]
+  notifications   Notification[]
+}
+
+model Course {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  description String?
+  thumbnail   String?
+  price       Float    @default(0)
+  category    String?
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  teacherId   String   @db.ObjectId
+  teacher     User     @relation("TeacherCourses", fields: [teacherId], references: [id], onDelete: Cascade)
+  modules     Module[]
+  enrollments Enrollment[]
+  attendances Attendance[]
+  payments    Payment[]
+}
+
+model Module {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  order       Int
+  isPublished Boolean  @default(false)
+  
+  courseId    String   @db.ObjectId
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+}
+
+enum LessonType {
+  VIDEO
+  TEXT
+  QUIZ
+  ASSIGNMENT
+}
+
+model Lesson {
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  type        LessonType
+  content     String?    // Rich text or Video URL
+  order       Int
+  isPublished Boolean    @default(false)
+
+  moduleId    String     @db.ObjectId
+  module      Module     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  
+  assignment  Assignment?
+  quiz        Quiz?
+}
+
+model Enrollment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  progress    Float    @default(0)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  studentId   String   @db.ObjectId
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId    String   @db.ObjectId
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+}
+
+model Assignment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  description String?
+  dueDate     DateTime?
+  
+  lessonId    String   @unique @db.ObjectId
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  
+  submissions Submission[]
+}
+
+model Submission {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  fileUrl      String?
+  grade        Float?
+  feedback     String?
+  submittedAt  DateTime @default(now())
+
+  assignmentId String   @db.ObjectId
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String   @db.ObjectId
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Quiz {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  timeLimit   Int?     // in minutes
+
+  lessonId    String   @unique @db.ObjectId
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  questions   Question[]
+  results     QuizResult[]
+}
+
+model Question {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  text          String
+  options       String   // JSON string array
+  correctOption Int      // Index of correct option
+  order         Int
+  explanation   String?
+
+  quizId        String   @db.ObjectId
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model QuizResult {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  score       Float
+  completedAt DateTime @default(now())
+
+  quizId      String   @db.ObjectId
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId   String   @db.ObjectId
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Attendance {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  date        DateTime @default(now())
+  isPresent   Boolean  @default(true)
+
+  courseId    String   @db.ObjectId
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentId   String   @db.ObjectId
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  amount          Float
+  status          String   // e.g., "COMPLETED", "PENDING"
+  stripeSessionId String?  @unique
+  createdAt       DateTime @default(now())
+
+  courseId        String   @db.ObjectId
+  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentId       String   @db.ObjectId
+  student         User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  message     String
+  isRead      Boolean  @default(false)
+  type        String   // e.g., "ASSIGNMENT", "ANNOUNCEMENT"
+  createdAt   DateTime @default(now())
+
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
